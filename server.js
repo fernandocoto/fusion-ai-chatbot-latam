@@ -124,11 +124,11 @@ if (AUTH_MODE === 'pkce') {
       return res.redirect(`/?auth_error=${encodeURIComponent(error_description || error)}`);
     }
     if (!state || state !== req.session.oauthState) {
-      return res.redirect('/?auth_error=Invalid+state+parameter');
+      return res.redirect('/?auth_error=Par%C3%A2metro+state+inv%C3%A1lido');
     }
     const codeVerifier = req.session.codeVerifier;
     if (!codeVerifier) {
-      return res.redirect('/?auth_error=Missing+code+verifier');
+      return res.redirect('/?auth_error=code+verifier+ausente');
     }
 
     try {
@@ -170,7 +170,7 @@ if (AUTH_MODE === 'pkce') {
 
     } catch (err) {
       console.error('Token exchange error:', err?.response?.data || err.message);
-      res.redirect('/?auth_error=Token+exchange+failed');
+      res.redirect('/?auth_error=Falha+na+troca+do+token');
     }
   });
 
@@ -204,13 +204,13 @@ app.post('/api/chat', requireAuth, async (req, res) => {
   const { prompt, conversationId } = req.body;
 
   if (!prompt || !prompt.trim()) {
-    return res.status(400).json({ error: 'Prompt is required' });
+    return res.status(400).json({ error: 'O prompt é obrigatório' });
   }
 
   // Token expiry check for pkce
   if (AUTH_MODE === 'pkce') {
     if (req.session.tokenExpiresAt && Date.now() > req.session.tokenExpiresAt) {
-      return res.status(401).json({ error: 'Session expired. Please log in again.', reauth: true });
+      return res.status(401).json({ error: 'Sessão expirada. Faça login novamente.', reauth: true });
     }
   }
 
@@ -254,7 +254,7 @@ app.post('/api/chat', requireAuth, async (req, res) => {
       'Failed to get response from AI API';
     console.error('Chat API error:', status, message);
     if (AUTH_MODE === 'pkce' && status === 401) {
-      return res.status(401).json({ error: 'Authentication failed. Please log in again.', reauth: true });
+      return res.status(401).json({ error: 'Falha na autenticação. Faça login novamente.', reauth: true });
     }
     res.status(status).json({ error: message });
   }
