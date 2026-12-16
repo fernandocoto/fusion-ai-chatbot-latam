@@ -149,18 +149,39 @@ if (AUTH_MODE === 'pkce') {
       req.session.idToken = id_token || null;
       req.session.tokenExpiresAt = Date.now() + (expires_in || 3600) * 1000;
 
-      if (id_token) {
+      // Decode a JWT payload; returns {} if the token is missing or opaque
+      const decodeJwt = (tok) => {
+        try { return JSON.parse(Buffer.from(tok.split('.')[1], 'base64url').toString()); }
+        catch (_) { return {}; }
+      };
+      let claims = { ...decodeJwt(access_token), ...(id_token ? decodeJwt(id_token) : {}) };
+
+      // Optional: opaque tokens / missing name -> ask the IdP userinfo endpoint
+      if (!claims.name && !claims.email && !claims.preferred_username && process.env.USERINFO_URL) {
         try {
-          const payload = JSON.parse(
-            Buffer.from(id_token.split('.')[1], 'base64url').toString()
-          );
-          req.session.user = {
-            name: payload.name || payload.preferred_username || payload.email || 'User',
-            email: payload.email || '',
-            sub: payload.sub || '',
-          };
-        } catch (_) {}
+          const ui = await axios.get(process.env.USERINFO_URL, {
+            headers: { Authorization: `Bearer ${access_token}` },
+          });
+          claims = { ...claims, ...ui.data };
+        } catch (e) {
+          console.error('Userinfo error:', e?.response?.status || e.message);
+        }
       }
+
+      console.log('Claims disponíveis para o nome do usuário:', Object.keys(claims).join(', ') || '(nenhum)');
+      const fullName = claims.name
+        || [claims.given_name, claims.family_name].filter(Boolean).join(' ')
+        || claims.nickname
+        || claims.preferred_username
+        || claims.unique_name
+        || claims.upn
+        || claims.email
+        || '';
+      req.session.user = {
+        name: fullName || 'Usuário',
+        email: claims.email || '',
+        sub: claims.sub || 'unknown',
+      };
 
       delete req.session.codeVerifier;
       delete req.session.oauthState;
@@ -185,7 +206,7 @@ app.get('/api/me', (req, res) => {
     if (!req.session.accessToken) return res.json({ authenticated: false });
     return res.json({
       authenticated: true,
-      user: req.session.user || { name: 'User', email: '', sub: 'unknown' },
+      user: req.session.user || { name: 'Usuário', email: '', sub: 'unknown' },
       expiresAt: req.session.tokenExpiresAt,
       authMode: AUTH_MODE,
     });
