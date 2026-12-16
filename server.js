@@ -263,7 +263,25 @@ app.post('/api/chat', requireAuth, async (req, res) => {
       { headers }
     );
 
-    res.json(response.data);
+    // Normalize the upstream reply so the UI always gets { message, conversationId, modelUsed }
+    const d = response.data;
+    const dd = (d && typeof d === 'object') ? d : { message: d };
+    const message =
+      dd.message ?? dd.response ?? dd.answer ?? dd.content ?? dd.text ?? dd.output ??
+      dd.choices?.[0]?.message?.content ?? dd.data?.message ?? null;
+    if (message === null || message === undefined || message === '') {
+      console.error('Resposta da API sem texto. HTTP', response.status, 'corpo:',
+        JSON.stringify(d)?.slice(0, 500));
+      return res.status(502).json({
+        error: 'A API respondeu sem texto de resposta. Verifique o fluxo no Fusion (veja o log do servidor).',
+      });
+    }
+    res.json({
+      ...dd,
+      message: typeof message === 'string' ? message : JSON.stringify(message),
+      conversationId: dd.conversationId ?? dd.conversation_id ?? conversationId,
+      modelUsed: dd.modelUsed ?? dd.model ?? null,
+    });
 
   } catch (err) {
     const status = err?.response?.status || 500;
